@@ -8,6 +8,8 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - Firmware: fixed MIFARE Classic nonce collection writing past its 1000-record buffer; later authentications are discarded while emulation continues (from upstream 68a97ba).
+ - Firmware: changing the card type of an inactive slot no longer replaces the active slot's card in memory, so a following save cannot overwrite the active slot with another slot's dump (from upstream 1c7a680).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary

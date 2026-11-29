@@ -53,6 +53,7 @@ jobs:
         run: |
           python3 firmware/tests/test_mifare_access.py
           python3 firmware/tests/test_mifare_transfer.py
+          python3 firmware/tests/test_mf1_auth_log.py
           python3 firmware/tests/test_mifare_recovery.py --check-range-regression --sanitize
       - name: Test USB and Bluetooth ownership
         run: |
@@ -76,6 +77,7 @@ jobs:
         run: |
           python3 firmware/tests/test_slot_metadata.py
           python3 firmware/tests/test_slot_save_retry.py
+          python3 firmware/tests/test_slot_type_change.py
           python3 firmware/tests/test_lf_allocations.py
           python3 firmware/tests/test_lf_circular_buffer.py
           python3 firmware/tests/test_bsp_timer_pool.py

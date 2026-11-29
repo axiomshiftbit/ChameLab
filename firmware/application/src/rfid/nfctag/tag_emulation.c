@@ -742,8 +742,9 @@ void tag_emulation_change_type(uint8_t slot, tag_specific_type_t tag_type) {
             break;  // never happen
     }
     NRF_LOG_INFO("tag type = %d", tag_type);
-    // After the update is completed, we need to notify the relevant data in the update of the memory
-    if (sense_type != TAG_SENSE_NO) {
+    // Only the active slot owns the shared emulation buffers; loading another slot here would
+    // replace the active card and a later save would write that dump into the active slot.
+    if (sense_type != TAG_SENSE_NO && tag_emulation_get_slot() == slot) {
         load_data_by_tag_type(slot, tag_type);
         NRF_LOG_INFO("reload data success.");
     }
