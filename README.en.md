@@ -17,13 +17,14 @@ command-line client.
 [Development builds](https://github.com/axiomshiftbit/ChameLab/actions/workflows/ui-quality.yml) ·
 [Changelog](CHANGELOG.md) · [Authors and licenses](AUTHORS.md)
 
-## Version 1.6.0
+## Version 1.7.0
 
-App **1.6.0** ships with firmware **2.3.21-cl**. This release adds nested folders,
-offline card QR sharing, Classic/NTAG comparison, active-slot captures,
-sector skipping during key recovery and an expanded dictionary catalog. It improves
-LF and coordinates console access with background operations. QR contains card data
-and saved keys without encryption; review the card before sharing it.
+App **1.7.0** ships with firmware **2.3.22-cl**. It fixes a MIFARE Classic nonce-log
+overflow and active-slot data being replaced; EM410x Electra, PAC and the new IDTECK
+reader work reliably over Bluetooth; each MIFARE Classic slot has its own static nonce.
+Bluetooth connection steps are bounded by timeouts and mfkey32 finds every key of a
+block. After the firmware update MIFARE Classic dumps move to a new layout: firmware
+2.3.21-cl and older reads them shifted. iOS is no longer supported.
 See the [change log](CHANGELOG.md) for details.
 
 ## Choose a download
