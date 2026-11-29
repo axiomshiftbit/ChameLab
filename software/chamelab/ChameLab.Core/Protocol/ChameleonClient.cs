@@ -463,15 +463,44 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public Task SetMf1FieldOffDoResetAsync(bool enabled, CancellationToken ct = default) =>
         conn.SendExpectAsync(Command.Mf1SetFieldOffDoReset, Status.Success, [(byte)(enabled ? 1 : 0)], ct: ct);
 
-    public async Task<MifareClassicPrngType> GetMf1PrngTypeAsync(CancellationToken ct = default, bool strict = false)
+    public async Task<Mf1PrngConfig> GetMf1PrngConfigAsync(CancellationToken ct = default, bool strict = false)
     {
         var f = await conn.SendExpectAsync(Command.Mf1GetPrngType, Status.Success, ct: ct);
-        if (strict && (f.Data.Length != 1)) throw new System.IO.InvalidDataException(Strings.Backup_IncompleteRead);
-        return (MifareClassicPrngType)(f.Data.Length > 0 ? f.Data[0] : 0);
+        // The type byte, optionally followed by the slot's big-endian static nonce (newer firmware).
+        if (strict && f.Data.Length is not (1 or 5)) throw new System.IO.InvalidDataException(Strings.Backup_IncompleteRead);
+        if (f.Data.Length == 0 || !Enum.IsDefined((MifareClassicPrngType)f.Data[0]))
+            throw new ChameleonException(Strings.Device_NoPrng, f.Status);
+        return new((MifareClassicPrngType)f.Data[0],
+            f.Data.Length >= 5 ? BinaryPrimitives.ReadUInt32BigEndian(f.Data.AsSpan(1, 4)) : null);
     }
+
+    public async Task<MifareClassicPrngType> GetMf1PrngTypeAsync(CancellationToken ct = default, bool strict = false) =>
+        (await GetMf1PrngConfigAsync(ct, strict)).Type;
 
     public Task SetMf1PrngTypeAsync(MifareClassicPrngType prng, CancellationToken ct = default) =>
         conn.SendExpectAsync(Command.Mf1SetPrngType, Status.Success, [(byte)prng], ct: ct);
+
+    public async Task SetMf1PrngConfigAsync(MifareClassicPrngType prng, uint? staticNonce, CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(prng)) throw new ArgumentOutOfRangeException(nameof(prng));
+        if (staticNonce is null)
+        {
+            await SetMf1PrngTypeAsync(prng, ct);
+            return;
+        }
+        var current = await GetMf1PrngConfigAsync(ct);
+        if (current.StaticNonce is null)
+        {
+            if (staticNonce != Mf1PrngConfig.DefaultStaticNonce)
+                throw new NotSupportedException(Strings.Slots_StaticNonceFirmwareRequired);
+            await SetMf1PrngTypeAsync(prng, ct);
+            return;
+        }
+        var data = new byte[5];
+        data[0] = (byte)prng;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(1), staticNonce.Value);
+        await conn.SendExpectAsync(Command.Mf1SetPrngType, Status.Success, data, ct: ct);
+    }
 
     // ---- MIFARE Classic key-recovery acquisition (reader side) --------
     // These talk to the card on the reader to collect the material the darkside / nested
@@ -1981,11 +2010,18 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             {
                 var cfg = await GetMf1EmulatorConfigAsync(ct, strict);
                 MifareClassicPrngType? prng = null;
+                uint? staticNonce = null;
                 bool? fieldOff = null;
-                try { prng = await GetMf1PrngTypeAsync(ct, strict); } catch (ChameleonException ex) when (!strict || ex.Status is Status.InvalidCmd or Status.NotImplemented) { /* older firmware */ }
+                try
+                {
+                    var config = await GetMf1PrngConfigAsync(ct, strict);
+                    prng = config.Type;
+                    staticNonce = config.StaticNonce;
+                }
+                catch (ChameleonException ex) when (!strict || ex.Status is Status.InvalidCmd or Status.NotImplemented) { /* older firmware */ }
                 try { fieldOff = await GetMf1FieldOffDoResetAsync(ct, strict); } catch (ChameleonException ex) when (!strict || ex.Status is Status.InvalidCmd or Status.NotImplemented) { /* older firmware */ }
                 return new SlotEmulatorSettings(
-                    new Mf1EmulatorSettings(cfg.Gen1a, cfg.Gen2, cfg.BlockAntiColl, cfg.Detection, cfg.WriteMode, prng, fieldOff),
+                    new Mf1EmulatorSettings(cfg.Gen1a, cfg.Gen2, cfg.BlockAntiColl, cfg.Detection, cfg.WriteMode, prng, fieldOff, staticNonce),
                     null);
             }
 
@@ -2020,7 +2056,12 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             if (m.FieldOffReset is { } reset)
                 try { await SetMf1FieldOffDoResetAsync(reset, ct); } catch (ChameleonException) when (!strict) { }
             if (m.Prng is { } prng)
-                try { await SetMf1PrngTypeAsync(prng, ct); } catch (ChameleonException) when (!strict) { }
+            {
+                // Legacy firmware has no static nonce; anything but its fixed 01020304 cannot be restored there.
+                try { await SetMf1PrngConfigAsync(prng, m.StaticNonce, ct); }
+                catch (ChameleonException ex) when (!strict || ((ex.Status is Status.InvalidCmd or Status.NotImplemented)
+                    && prng != MifareClassicPrngType.Static && (m.StaticNonce is null or Mf1PrngConfig.DefaultStaticNonce))) { }
+            }
         }
         if (settings.Mf0 is { } u)
         {

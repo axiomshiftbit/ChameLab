@@ -4570,4 +4570,13 @@ Byte uguali: {1}; diversi: {2}; sconosciuti: {3}.</value>
   <data name="Firmware_InstalledWakeBle" xml:space="preserve">
     <value>Il firmware è stato installato. A batteria il dispositivo si spegne dopo l'aggiornamento: premi il pulsante B due volte con una pausa di 1 secondo per accenderlo, poi ricollegalo dalla pagina Connetti.</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>Nonce statico</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>Inserisci esattamente 4 byte (8 cifre esadecimali).</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>Aggiorna il firmware del dispositivo per impostare un nonce statico personalizzato.</value>
+  </data>
 </root>

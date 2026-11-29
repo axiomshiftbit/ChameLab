@@ -4584,4 +4584,13 @@
   <data name="Firmware_InstalledWakeBle" xml:space="preserve">
     <value>Прошивка установлена. При работе от батареи устройство выключается после прошивки — нажмите кнопку B дважды с паузой в секунду, чтобы включить его, затем подключитесь заново на странице «Подключение».</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>Статический nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>Введите ровно 4 байта (8 шестнадцатеричных цифр).</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>Обновите прошивку устройства для настройки статического nonce.</value>
+  </data>
 </root>

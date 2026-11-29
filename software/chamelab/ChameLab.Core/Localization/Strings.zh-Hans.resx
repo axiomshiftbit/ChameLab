@@ -4570,4 +4570,13 @@
   <data name="Firmware_InstalledWakeBle" xml:space="preserve">
     <value>固件已安装。使用电池供电时，设备在更新后会关机，请间隔约 1 秒按两次 B 键开机，然后在“连接”页面重新连接。</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>固定 nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>请输入恰好 4 字节（8 位十六进制数字）。</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>请更新设备固件以设置自定义固定 nonce。</value>
+  </data>
 </root>

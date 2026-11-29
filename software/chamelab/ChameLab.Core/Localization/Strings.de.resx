@@ -4570,4 +4570,13 @@ Gleiche Bytes: {1}; unterschiedlich: {2}; unbekannt: {3}.</value>
   <data name="Firmware_InstalledWakeBle" xml:space="preserve">
     <value>Die Firmware wurde installiert. Im Akkubetrieb schaltet sich das Gerät nach dem Update aus – drücken Sie die Taste B zweimal mit einer Sekunde Pause, um es einzuschalten, und verbinden Sie es auf der Seite „Verbinden“ erneut.</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>Statische Nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>Genau 4 Bytes (8 Hex-Ziffern) eingeben.</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>Aktualisieren Sie die Gerätefirmware, um eine eigene statische Nonce festzulegen.</value>
+  </data>
 </root>
