@@ -14,6 +14,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab (Android): saved files no longer get a doubled extension such as `key.dic.dic` (from upstream 7ab4abf).
  - ChameLab: Bluetooth connections no longer hang on Android, iOS and Web: every connection step has its own timeout with a stage code in the error (`[BLE/CONNECT]`, `SERVICE`, `RX`, `TX`, `NOTIFY`), the MTU is negotiated after GATT setup with a short timeout, the device found by the scan is connected directly, and USB and network connections open off the UI thread (from upstream e430b57, c0b88e5, 0391383).
  - ChameLab: mobile Bluetooth discovery lists only devices named Chameleon; unrelated devices with the Nordic UART service no longer appear (from upstream c0b88e5).
+ - Firmware: the battery level is measured at start-up and on the first battery query, so connecting right after wake-up no longer reports 0 mV / 0 % and the Bluetooth battery service starts with the real level (from upstream dcf267c).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary
