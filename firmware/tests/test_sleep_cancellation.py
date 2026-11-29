@@ -38,7 +38,7 @@ typedef int ret_code_t;
 #define SettingsAnimationModeSymmetric 2
 static bool m_system_off_processing, g_is_low_battery_shutdown;
 volatile bool g_is_ble_connected, m_is_field_on;
-bool g_is_tag_emulating;
+volatile bool g_is_tag_emulating;
 static uint32_t m_reset_source, leds[8];
 static int usb, mode, hook, shutdowns, restores, animation, starts;
 static bool requested=true, save_fail;

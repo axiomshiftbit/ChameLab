@@ -13,7 +13,7 @@ static volatile bool m_system_off_enter = false;
 static volatile bool m_system_off_active = false;
 
 extern volatile bool g_is_ble_connected; //Link to log in BLE
-extern bool g_is_tag_emulating; //The status of the logo emulation card
+extern volatile bool g_is_tag_emulating; //The status of the logo emulation card
 extern volatile bool m_is_field_on; //NFC field generator state from app_main.c
 
 

@@ -16,6 +16,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: mobile Bluetooth discovery lists only devices named Chameleon; unrelated devices with the Nordic UART service no longer appear (from upstream c0b88e5).
  - Firmware: the battery level is measured at start-up and on the first battery query, so connecting right after wake-up no longer reports 0 mV / 0 % and the Bluetooth battery service starts with the real level (from upstream dcf267c).
  - Firmware: buttons A and B are debounced independently; pressing one within 50 ms of the other no longer loses the first press or release (from upstream 0f424fe).
+ - Firmware: HF emulation keeps ISO14443-A reply timing: the CPU stays awake and the 64 MHz crystal is held while a reader field is present, and the NFC interrupt runs above USB, timers and PWM; the NFC peripheral is reset when the reader leaves during an unfinished reply, re-enters field sensing right after a reset, and the MIFARE Classic "reset on field off" setting takes effect immediately (from upstream 1c7a680).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary
