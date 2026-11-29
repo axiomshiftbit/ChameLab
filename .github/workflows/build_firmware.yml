@@ -78,6 +78,7 @@ jobs:
           python3 firmware/tests/test_slot_metadata.py
           python3 firmware/tests/test_slot_save_retry.py
           python3 firmware/tests/test_slot_type_change.py
+          python3 firmware/tests/test_button_debounce.py
           python3 firmware/tests/test_lf_allocations.py
           python3 firmware/tests/test_lf_circular_buffer.py
           python3 firmware/tests/test_bsp_timer_pool.py
