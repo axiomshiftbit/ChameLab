@@ -48,7 +48,7 @@ public class ConnectTests
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SingleClickSelectsAndExplicitActionConnects(bool doubleClick)
+    public async Task SingleClickSelectsAndExplicitActionConnects(bool doubleClick)
     {
         var scanner = new Scanner();
         var vm = new ConnectViewModel(new DeviceService([scanner]));
@@ -74,6 +74,9 @@ public class ConnectTests
                 var button = view.GetVisualDescendants().OfType<Button>().Single(b => b.Command == vm.ConnectCommand);
                 Click(window, button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value);
             }
+            // Serial connections open off the UI thread, so the attempt lands shortly after the click.
+            for (var i = 0; i < 200 && scanner.Attempts == 0; i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
+            await Task.Delay(50); Dispatcher.UIThread.RunJobs();
             Assert.Equal(1, scanner.Attempts);
             Assert.Equal(vm.Candidates[1], scanner.LastCandidate);
         }
@@ -91,15 +94,16 @@ public class ConnectTests
     {
         public TransportKind Kind => TransportKind.Serial;
         public string DisplayName => "UI fixture";
-        public int Attempts { get; private set; }
+        private int _attempts;
+        public int Attempts => Volatile.Read(ref _attempts);
         public TransportCandidate? LastCandidate { get; private set; }
         public Task<IReadOnlyList<TransportCandidate>> ScanAsync(CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TransportCandidate>>([
                 new(Kind, "test-a", "Chameleon A"), new(Kind, "test-b", "Chameleon B")]);
         public ITransport Create(TransportCandidate candidate)
         {
-            Attempts++;
             LastCandidate = candidate;
+            Interlocked.Increment(ref _attempts);
             throw new InvalidOperationException("Synthetic connection attempt.");
         }
     }
