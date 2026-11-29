@@ -84,6 +84,9 @@ static void start_lf_125khz_radio(void) { radio++; }
 static void stop_lf_125khz_radio(void) {}
 static void bsp_delay_ms(int unused) {}
 static void bsp_wdt_feed(void) {}
+/* PAC restarts the tag between back-to-back reads and decodes with a second, wide codec. */
+static void lf_125khz_radio_saadc_disable(void) {}
+""" + next(l for l in (SRC / "rfid/nfctag/lf/protocols/pac.h").read_text().splitlines() if "PAC_DECODE_WIDE_HYSTERESIS" in l) + r"""
 /* Per-reader SAADC callback generations (file statics in each reader). */
 static volatile uint32_t m_cb_gen, m_active_gen;
 /* The DMA Electra confirmation reads the radio; allocations are what this test checks. */
