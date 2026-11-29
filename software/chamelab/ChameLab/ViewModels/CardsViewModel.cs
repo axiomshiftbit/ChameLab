@@ -206,7 +206,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             this.WhenAnyValue(x => x.IsMfkey32WaitingForSlot));
         CancelDumpCommand = ReactiveCommand.Create(CancelDump);
         InitializeReadDataActions();
-        SkipSectorCommand = ReactiveCommand.Create(SkipSector, this.WhenAnyValue(x => x.ShowSkipSector));
+        SkipSectorCommand = ReactiveCommand.Create(SkipSector, this.WhenAnyValue(x => x.CanSkipSector));
         InitQr();
         ImportCommand = ReactiveCommand.CreateFromTask(ImportAsync);
         ManualCommand = ReactiveCommand.Create(BeginManual);
@@ -793,7 +793,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private void OnDumpKey(MifareKeyProgress p)
     {
         if (p.Sector < 0 || p.Sector >= DumpSectors.Count) return;
-        if (_dumpSectorControl?.IsSkipped(p.Sector) == true && p.Phase != MifareKeyPhase.Found) return;
+        if (_dumpSectorControl?.IsDeferred(p.Sector) == true && p.Phase != MifareKeyPhase.Found) return;
         DumpSectors[p.Sector].ApplyKey(p);
         UpdateRecoveryMethods();
         var key = p.KeyType == MfKeyType.A ? "A" : "B";
@@ -1164,6 +1164,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(ShowRecoveryTools));
         this.RaisePropertyChanged(nameof(IsDumpRunning));
         this.RaisePropertyChanged(nameof(ShowSkipSector));
+        this.RaisePropertyChanged(nameof(CanSkipSector));
         this.RaisePropertyChanged(nameof(SkipSectorTip));
         this.RaisePropertyChanged(nameof(ShowDumpActions));
         this.RaisePropertyChanged(nameof(ShowDumpNotice));
@@ -1587,10 +1588,10 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             MifareAutoRecoveryResult? result = null;
             try
             {
-                if (method is { } selected) await recovery.RecoverAsync(dump, selected, progress, cts.Token);
+                var searchOptions = KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _dumpSectorControl };
+                if (method is { } selected) await recovery.RecoverAsync(dump, selected, progress, cts.Token, searchOptions);
                 else result = await recovery.RecoverAutomaticallyAsync(dump, BuildKeyDictionary(), progress, cts.Token,
-                    KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _dumpSectorControl },
-                    useKnownUidKeys: DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));
+                    searchOptions, useKnownUidKeys: DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
             if (ReferenceEquals(_discardedDump, cts)) return;
@@ -1630,7 +1631,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Maps a recovery tick onto the dump's per-sector key grid and status line.</summary>
     private void OnRecoverProgress(KeyRecoveryProgress p)
     {
-        if (_dumpSectorControl?.IsSkipped(p.Sector) == true && p.Mark != KeyMark.Found) return;
+        if (_dumpSectorControl?.IsDeferred(p.Sector) == true && p.Mark != KeyMark.Found) return;
         DumpProgressText = p.Status;
         DumpProgressDetail = p.Detail;
         SetDumpKeyProgress(p.Tried, p.Total);
