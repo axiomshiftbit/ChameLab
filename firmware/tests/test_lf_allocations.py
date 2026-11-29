@@ -84,9 +84,14 @@ static void start_lf_125khz_radio(void) { radio++; }
 static void stop_lf_125khz_radio(void) {}
 static void bsp_delay_ms(int unused) {}
 static void bsp_wdt_feed(void) {}
-/* PAC restarts the tag between back-to-back reads and decodes with a second, wide codec. */
+/* PAC decodes one contiguous EasyDMA snapshot with several codecs; the stub completes it at once. */
+typedef int16_t nrf_saadc_value_t;
+typedef void (*lf_adc_callback_t)(nrf_saadc_value_t *, size_t);
 static void lf_125khz_radio_saadc_disable(void) {}
-""" + next(l for l in (SRC / "rfid/nfctag/lf/protocols/pac.h").read_text().splitlines() if "PAC_DECODE_WIDE_HYSTERESIS" in l) + r"""
+static void lf_125khz_radio_saadc_capture_enable(lf_adc_callback_t cb, nrf_saadc_value_t *buffer, uint16_t count) {
+    radio++; cb(buffer, count);
+}
+""" + "\n".join(l for l in (SRC / "rfid/nfctag/lf/protocols/pac.h").read_text().splitlines() if l.startswith("#define PAC_DECODE_")) + "\n" + (lambda t: t[t.index("#define PAC_FRAME_SAMPLES"):t.index("size_t pac_copy_last_capture")])((SRC / "rfid/reader/lf/lf_pac_data.c").read_text()) + r"""
 /* Per-reader SAADC callback generations (file statics in each reader). */
 static volatile uint32_t m_cb_gen, m_active_gen;
 /* The DMA Electra confirmation reads the radio; allocations are what this test checks. */
