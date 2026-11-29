@@ -10,6 +10,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 ## [unreleased][unreleased]
  - Firmware: fixed MIFARE Classic nonce collection writing past its 1000-record buffer; later authentications are discarded while emulation continues (from upstream 68a97ba).
  - Firmware: changing the card type of an inactive slot no longer replaces the active slot's card in memory, so a following save cannot overwrite the active slot with another slot's dump (from upstream 1c7a680).
+ - ChameLab: the missed-scan sound and vibration now also play when an HF scan or the Ultralight dump pre-check finds no tag (from upstream 81d28ed).
+ - ChameLab (Android): saved files no longer get a doubled extension such as `key.dic.dic` (from upstream 7ab4abf).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary
