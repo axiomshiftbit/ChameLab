@@ -13,7 +13,6 @@ drawer on phones.
 | `ChameLab` | `net10.0` | Shared core: protocol, transports, view models, views, theme |
 | `ChameLab.Desktop` | `net10.0` | Windows/macOS/Linux. Serial (USB-CDC) + TCP transports |
 | `ChameLab.Android` | `net10.0-android` | Phone/tablet. USB CDC (OTG) + BLE (Nordic UART) + TCP transports |
-| `ChameLab.iOS` | `net10.0-ios` | Phone/tablet (build on macOS). BLE + TCP |
 | `ChameLab.Browser` | `net10.0-browser` | WebAssembly build. Web Serial + Web Bluetooth + TCP |
 
 Package versions are centralized in [`Directory.Packages.props`](Directory.Packages.props).
@@ -23,7 +22,7 @@ Package versions are centralized in [`Directory.Packages.props`](Directory.Packa
 ```
 Transport  (ITransport / ITransportScanner)
   ├─ SerialTransport    (Desktop, System.IO.Ports, auto-detects VID 0x6868)
-  ├─ BleTransport       (Android/iOS, Plugin.BLE over Nordic UART Service)
+  ├─ BleTransport       (Android, Plugin.BLE over Nordic UART Service)
   ├─ WebSerialTransport (Browser, navigator.serial via JS interop)
   ├─ WebBluetoothTransport (Browser, navigator.bluetooth over Nordic UART Service)
   └─ TcpTransport       (Core, host:port — bridge / simulator)
@@ -109,8 +108,6 @@ dotnet build -t:InstallAndroidDependencies -f net10.0-android ChameLab.Android
 dotnet build ChameLab.Android -c Debug
 ```
 
-iOS builds on macOS with the `ios` workload.
-
 ### Android USB connection
 
 On a phone or tablet with USB Host / OTG support, connect the Chameleon using a
@@ -122,7 +119,7 @@ can still connect over BLE.
 
 The Android USB transport supports normal device commands, scans and card dumps.
 Firmware updates on Android currently use BLE; USB bootloader flashing is not
-implemented in the Android build. iOS continues to use BLE and TCP.
+implemented in the Android build.
 
 ## Reusing recovered keys
 
@@ -160,7 +157,7 @@ The app collects encrypted nonces and validates a recovered key against the card
 
 All platforms use `ManagedHardnestedEngine`, a fully managed C# port of Proxmark3
 commit `1b71dfbbd4c156c34c02cfdd9140470d97d1336c`. Portable SIMD has a scalar
-fallback. The same sources run on Windows, Linux, macOS, Android, iOS and .NET
+fallback. The same sources run on Windows, Linux, macOS, Android and .NET
 WebAssembly; hardnested adds no native library, C compiler, NDK, standalone
 Emscripten SDK or compression library requirement to the app build.
 
@@ -179,12 +176,10 @@ Build normally with the .NET SDK and the app platform's workload:
 ```bash
 dotnet build ChameLab.Desktop -c Release
 dotnet build ChameLab.Android -c Release
-dotnet build ChameLab.iOS -c Release -r ios-arm64  # on macOS
 dotnet publish ChameLab.Browser -c Release
 ```
 
-The browser publish uses .NET's own AOT toolchain. iOS device installation still
-requires Apple signing. Tables are embedded in the shared assembly and cannot be
+The browser publish uses .NET's own AOT toolchain. Tables are embedded in the shared assembly and cannot be
 omitted by a missing platform-specific packaging step.
 
 Source provenance, licensing and table regeneration are documented in
@@ -221,18 +216,17 @@ are not available over Web Bluetooth.
 - Desktop builds and runs.
 - Browser builds and runs; the `wasm-tools` workload is required so SkiaSharp's
   native assets are linked, and DevTools is omitted (not WASM-safe).
-- Android/iOS build once their platform SDKs are present (API level / macOS).
+- Android builds once its platform SDK is present (API level).
 
 ## Bluetooth LE (mobile)
 
-Android and iOS connect wirelessly over the firmware's Nordic UART Service
+Android connects wirelessly over the firmware's Nordic UART Service
 (`6E400001-…`). The shared implementation lives in [`Mobile/BleTransport.cs`](Mobile/BleTransport.cs)
-and is compiled into both heads. The scanner matches devices whose name starts
-with "Chameleon" or that advertise the Nordic UART service.
+and is compiled into the Android head. The scanner matches devices whose name starts
+with "Chameleon"; the Nordic UART service alone does not identify one.
 
 - Android: permissions are declared in the manifest and requested at runtime
   (`BLUETOOTH_SCAN`/`BLUETOOTH_CONNECT` on API 31+, location on ≤30).
-- iOS: `NSBluetoothAlwaysUsageDescription` is set in `Info.plist`.
 
 ## Follow-ups
 

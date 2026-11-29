@@ -30,7 +30,7 @@ internal static class NordicUart
 }
 
 /// <summary>
-/// BLE transport over the Nordic UART Service, for Android and iOS. Notifications
+/// BLE transport over the Nordic UART Service, for Android. Notifications
 /// on the TX characteristic are buffered into a channel that <see cref="ReadAsync"/>
 /// drains; <see cref="WriteAsync"/> chunks frames to the negotiated MTU on RX.
 /// </summary>
@@ -52,7 +52,6 @@ public sealed class BleTransport : ITransport
     private readonly Action<IDevice> _releaseNative;
     private readonly IDevice? _discoveredDevice;
     private readonly Func<CancellationToken, Task> _waitForScan;
-    private readonly bool _isApple;
     private readonly TimeSpan _scanWaitTimeout, _connectTimeout, _gattTimeout, _startUpdatesTimeout, _mtuTimeout;
 
     public BleTransport(Guid deviceId, string displayName)
@@ -65,7 +64,6 @@ public sealed class BleTransport : ITransport
         Action<IDevice>? releaseNative = null,
         IDevice? discoveredDevice = null,
         Func<CancellationToken, Task>? waitForScan = null,
-        bool? isApple = null,
         TimeSpan? scanWaitTimeout = null,
         TimeSpan? connectTimeout = null,
         TimeSpan? gattTimeout = null,
@@ -78,7 +76,6 @@ public sealed class BleTransport : ITransport
         _releaseNative = releaseNative ?? ReleaseNative;
         _discoveredDevice = discoveredDevice;
         _waitForScan = waitForScan ?? BleScanner.WaitForScanAsync;
-        _isApple = isApple ?? (OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst());
         _scanWaitTimeout = scanWaitTimeout ?? DefaultScanWaitTimeout;
         _connectTimeout = connectTimeout ?? DefaultConnectTimeout;
         _gattTimeout = gattTimeout ?? DefaultGattTimeout;
@@ -193,9 +190,8 @@ public sealed class BleTransport : ITransport
         try
         {
             var mtu = await _device!.RequestMtuAsync(MaxRequestedMtu, mtuCts.Token).WaitAsync(mtuCts.Token);
-            // Plugin.BLE on Apple platforms returns GetMaximumWriteValueLength(WithoutResponse),
-            // which already excludes the 3-byte ATT header.
-            var payload = Math.Min(_isApple ? mtu : mtu - 3, MaxMtuPayload);
+            // The reported ATT MTU includes its 3-byte header.
+            var payload = Math.Min(mtu - 3, MaxMtuPayload);
             if (payload >= 20) _mtuPayload = payload;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

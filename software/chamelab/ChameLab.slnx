@@ -14,9 +14,6 @@
   <Project Path="ChameLab.RuntimeChecks/ChameLab.RuntimeChecks.csproj" />
   <Project Path="ChameLab.UiTests/ChameLab.UiTests.csproj" />
   <Project Path="ChameLab.Desktop/ChameLab.Desktop.csproj" />
-  <Project Path="ChameLab.iOS/ChameLab.iOS.csproj">
-    <Deploy />
-  </Project>
   <Project Path="ChameLab.Serial/ChameLab.Serial.csproj" />
   <Project Path="ChameLab.Tests/ChameLab.Tests.csproj" />
   <Project Path="ChameLab.Tools/ChameLab.Tools.csproj" />

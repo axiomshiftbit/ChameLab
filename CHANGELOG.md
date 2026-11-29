@@ -29,6 +29,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - Firmware: PAC cards read reliably over Bluetooth: three PAC periods are captured in one EasyDMA transfer and median-filtered across periods before NRZ decoding with several thresholds, so delayed buffer restarts and antenna ringing no longer corrupt the ID; auto detection gives PAC the same budget as a direct read (from upstream 86b524b).
  - Firmware: each MIFARE Classic slot stores its own 32-bit static nonce, used for first and nested authentication when the PRNG is Static (default 01020304); existing dumps are migrated in place on first load. After that, downgrading to older firmware reads MIFARE Classic slots shifted by 4 bytes (from upstream 8a994e2).
  - ChameLab: static nonce editor in the slot emulator settings and `hw slot prng --nonce`; slot backups keep the nonce (from upstream 8a994e2).
+ - ChameLab: the iOS app and its CI build were removed from this fork; it targets Android, Windows, Linux, macOS, the web and the CLI.
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary

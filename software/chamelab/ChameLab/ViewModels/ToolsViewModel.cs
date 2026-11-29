@@ -302,7 +302,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         : WaveformHint;
 
     /// <summary>How to zoom and pan, for the input the device has.</summary>
-    public static string WaveformHint { get; } = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS()
+    public static string WaveformHint { get; } = OperatingSystem.IsAndroid()
         ? Strings.Tools_WaveHintTouch
         : Strings.Tools_WaveHintMouse;
 

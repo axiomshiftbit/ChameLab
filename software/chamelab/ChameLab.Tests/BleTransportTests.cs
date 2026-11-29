@@ -17,13 +17,12 @@ public class BleTransportTests
     private static readonly Guid NusTx = new("6E400003-B5A3-F393-E0A9-E50E24DCCA9E");
 
     [Theory]
-    [InlineData(false, 247, 244)]
-    [InlineData(false, 517, 244)] // Android 14+ may report 517; the Chameleon takes 244 bytes per write
-    [InlineData(true, 185, 185)]  // Apple reports the payload length already
-    public async Task MtuIsNegotiatedAfterNotificationsAndCapped(bool isApple, int reportedMtu, int payload)
+    [InlineData(247, 244)]
+    [InlineData(517, 244)] // Android 14+ may report 517; the Chameleon takes 244 bytes per write
+    public async Task MtuIsNegotiatedAfterNotificationsAndCapped(int reportedMtu, int payload)
     {
         var rig = new Rig { ReportedMtu = reportedMtu };
-        await using var transport = rig.Transport(isApple: isApple);
+        await using var transport = rig.Transport();
         await transport.ConnectAsync();
         Assert.Equal(payload, transport.MtuPayload);
         Assert.Contains("ConnectToDevice", rig.Calls);
@@ -137,13 +136,12 @@ public class BleTransportTests
             return source.GetType().GetProperty("Task")!.GetValue(source)!;
         }
 
-        public BleTransport Transport(bool isApple = false, bool discovered = true, TimeSpan? timeout = null,
+        public BleTransport Transport(bool discovered = true, TimeSpan? timeout = null,
             TimeSpan? mtuTimeout = null, Func<CancellationToken, Task>? waitForScan = null,
             TimeSpan? scanWaitTimeout = null, Action? released = null) =>
             new(_device.Id, "Synthetic BLE", _adapter, _ => released?.Invoke(),
                 discoveredDevice: discovered ? _device : null,
                 waitForScan: waitForScan ?? (_ => Task.CompletedTask),
-                isApple: isApple,
                 scanWaitTimeout: scanWaitTimeout,
                 connectTimeout: timeout,
                 gattTimeout: timeout,

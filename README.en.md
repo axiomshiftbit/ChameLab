@@ -121,7 +121,7 @@ firmware cannot add Ultra hardware capabilities to Lite.
 This file goes into the Chameleon device, not into Android or Windows.
 
 1. Export important cards first. Connect the device and open its firmware section.
-2. On Windows/Linux/macOS use USB. Android/iOS updates in the app use **BLE**:
+2. On Windows/Linux/macOS use USB. Android updates in the app use **BLE**:
    reconnect over Bluetooth first. Android USB/OTG card access does not imply USB DFU
    support. The web app does not install firmware.
 3. Install the latest version offered by the app, or select the correct model's **ZIP**

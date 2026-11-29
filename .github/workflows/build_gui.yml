@@ -17,11 +17,6 @@ on:
         required: false
         type: boolean
         default: false
-      build-ios:
-        description: Include iOS builds when validating all supported platforms
-        required: false
-        type: boolean
-        default: true
       checkout-sha:
         required: false
         type: string
@@ -279,49 +274,3 @@ jobs:
         with:
           name: release-artifacts-gui-android
           path: chamelab-android-*.apk
-
-  build_ios:
-    if: ${{ inputs.build-ios }}
-    name: Build GUI (iOS, ${{ matrix.rid }})
-    runs-on: macos-26
-    needs: version
-    # Keep the Apple toolchain and workload set together. Installing the latest
-    # iOS workload can require an Xcode not yet available on hosted runners.
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      IOS_DOTNET_VERSION: '10.0.302'
-      IOS_WORKLOAD_VERSION: '10.0.302.0'
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [ios-arm64, iossimulator-arm64]
-    steps:
-      - name: Check out the repo
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.checkout-sha == null && github.sha || inputs.checkout-sha }}
-          persist-credentials: false
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: ${{ env.IOS_DOTNET_VERSION }}
-      - name: Select the pinned .NET SDK and Xcode
-        run: |
-          dotnet new globaljson --sdk-version "$IOS_DOTNET_VERSION" --roll-forward disable
-          dotnet --version
-          xcodebuild -version
-      - name: Install the iOS workload
-        run: dotnet workload install ios --version "$IOS_WORKLOAD_VERSION"
-      - name: Build the app with the managed hardnested engine
-        run: >
-          dotnet build software/chamelab/ChameLab.iOS/ChameLab.iOS.csproj
-          -c Release -r ${{ matrix.rid }}
-          -p:Version=${{ needs.version.outputs.version }}
-          -p:EnableCodeSigning=false
-      - name: Upload the unsigned app
-        uses: actions/upload-artifact@v7
-        with:
-          name: gui-${{ matrix.rid }}-unsigned
-          path: software/chamelab/ChameLab.iOS/bin/Release/net10.0-ios/${{ matrix.rid }}/*.app

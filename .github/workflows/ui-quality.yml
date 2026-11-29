@@ -178,5 +178,3 @@ jobs:
   release-builds:
     if: ${{ !inputs.tests-only && !inputs.android-only }}
     uses: ./.github/workflows/build_gui.yml
-    with:
-      build-ios: false

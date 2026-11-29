@@ -19,7 +19,7 @@ public partial class ToolsView : UserControl
         FramesList.SelectionChanged += (_, _) => UpdateCopyLabel();
         CopyFramesButton.Click += OnCopyFrames;
         FramesList.AddHandler(TappedEvent, OnFrameTapped, RoutingStrategies.Bubble, handledEventsToo: true);
-        FramesHint.Text = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS()
+        FramesHint.Text = OperatingSystem.IsAndroid()
             ? Strings.Tools_FramesHintTouch
             : Strings.Tools_FramesHintMouse;
         UpdateCopyLabel();
