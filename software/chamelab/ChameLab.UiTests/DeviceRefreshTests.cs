@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ChameLab.Localization;
@@ -278,6 +279,39 @@ public class DeviceRefreshTests
             finally { window.Close(); }
         }
         finally { await device.DisconnectAsync(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ResetButton", Command.ResetSettings)]
+    [InlineData("WipeButton", Command.WipeFds)]
+    public async Task DangerConfirmationRunsItsCommand(string buttonName, Command expected)
+    {
+        var transport = new DeviceTransport();
+        var device = new DeviceService([new Scanner(transport)]);
+        await device.ConnectAsync(new(TransportKind.Ble, "synthetic", "Test device"));
+        var model = new ChameleonViewModel(device, new CardLibrary(new MemoryKeyValueStore()),
+            new FirmwareUpdateViewModel(device, new FirmwareUpdateService(device, [])));
+        var view = new ChameleonView { DataContext = model };
+        var window = new Window { Width = 900, Height = 1200, Content = view };
+        try
+        {
+            await model.OnActivatedAsync(); Dispatcher.UIThread.RunJobs();
+            window.Show(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var button = view.FindControl<Button>(buttonName)!;
+            var flyout = Assert.IsType<Flyout>(button.Flyout);
+            flyout.ShowAt(button); Dispatcher.UIThread.RunJobs();
+            var confirm = ((Control)flyout.Content!).GetLogicalDescendants().OfType<Button>().Single();
+            Assert.NotNull(confirm.Command);
+            // A real click: the Click handler runs first, then the bound command.
+            typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(confirm, null);
+            for (var i = 0; i < 50 && !transport.Requests.Any(r => r.Command == expected); i++)
+            { await Task.Delay(20); Dispatcher.UIThread.RunJobs(); }
+            Assert.Contains(transport.Requests, r => r.Command == expected);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(flyout.IsOpen);
+        }
+        finally { window.Close(); await model.OnDeactivatedAsync(); await device.DisconnectAsync(); }
     }
 
     private sealed class Scanner(DeviceTransport transport) : ITransportScanner

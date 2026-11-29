@@ -19,6 +19,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - Firmware: HF emulation keeps ISO14443-A reply timing: the CPU stays awake and the 64 MHz crystal is held while a reader field is present, and the NFC interrupt runs above USB, timers and PWM; the NFC peripheral is reset when the reader leaves during an unfinished reply, re-enters field sensing right after a reset, and the MIFARE Classic "reset on field off" setting takes effect immediately (from upstream 1c7a680).
  - ChameLab: mfkey32 recovers every distinct reader key for the same block and key type in nonce collection, the recovery wizard and the CLI (`hf mf elog --decrypt`) instead of stopping at the first one; exchanges already explained by a found key are not paired again (from upstream 4229c02).
  - ChameLab: "Skip sector" during MIFARE key search and recovery attacks moves the sector to the end of the queue instead of dropping it (the button is disabled on the last sector in the queue), and Auto and manual recovery attacks honor the selected start sector and random sector order (from upstream 81c3120).
+ - ChameLab: Clear BLE bonds, Reset settings and Factory reset on the Chameleon page run again after confirmation: the confirmation popup closed before its command started and the action was dropped (the problem from upstream 7fc550d, fixed without the redesign).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary
