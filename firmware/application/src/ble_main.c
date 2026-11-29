@@ -780,6 +780,12 @@ static void adc_configure(void) {
     nrf_saadc_channel_config_t ch = NRFX_SAADC_DEFAULT_CHANNEL_CONFIG_SE(BAT_SENSE);
     err_code = nrfx_saadc_channel_init(ADC_CHANNEL, &ch);
     APP_ERROR_CHECK(err_code);
+
+    // At start-up the first conversion read about 400 mV low on the device (3760-3772 instead
+    // of ~4130 mV, shown as 32-35 %); a throwaway conversion lets the input settle first.
+    nrf_saadc_value_t settle;
+    err_code = nrfx_saadc_sample_convert(ADC_CHANNEL, &settle);
+    APP_ERROR_CHECK(err_code);
 }
 
 void battery_level_measure_now(void) {
