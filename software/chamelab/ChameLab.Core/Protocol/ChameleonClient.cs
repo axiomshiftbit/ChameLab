@@ -1108,7 +1108,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// </summary>
     public async Task<LfScanResult> LfAutoScanAsync(CancellationToken ct = default)
     {
-        if ((await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfAutoScan))
+        var capabilities = await GetCapabilitiesAsync(ct);
+        if (capabilities.Contains((ushort)Command.LfAutoScan))
         {
             var f = await conn.SendAsync(Command.LfAutoScan, timeoutMs: 5000, ct: ct);
             // Older fork firmware uses 3037 for a four-byte EM password. An empty
@@ -1129,6 +1130,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 
         foreach (var type in LfAutoScanProtocols)
         {
+            // Firmware with the IDTECK reader always has the auto scan; older firmware never had it.
+            if (type == TagSpecificType.Idteck && !capabilities.Contains((ushort)Command.IdteckScan)) continue;
             try
             {
                 if (!type.IsEm410x()) return await LfScanAsync(type, ct);
