@@ -15,6 +15,9 @@ static uint32_t pending_nonce;
 static uint16_t auth_status;
 static uint8_t trailer[16];
 static bool check_mode, backdoor_mode;
+/* Distance calibration repeats the known-block nested auth until two distances agree and the
+ * fastest window is confirmed: three exchanges when every window takes the same time. */
+static const unsigned calibration = 3;
 
 static uint64_t bytes_to_num(const uint8_t *bytes, unsigned count) {
     uint64_t value = 0;
@@ -70,15 +73,15 @@ static uint8_t send_cmd(struct Crypto1State *state, uint8_t nested, uint8_t type
         *status = STATUS_HF_TAG_OK;
         return 32;
     }
-    if (sends == 0) assert(block == 19 && type == PICC_AUTHENT1A);
+    if (sends < calibration) assert(block == 19 && type == PICC_AUTHENT1A);
     else {
-        unsigned sector = start_sector + (sends - 1) / 2;
+        unsigned sector = start_sector + (sends - calibration) / 2;
         unsigned expected_block = sector < 32 ? sector * 4 : 128 + (sector - 32) * 16;
-        assert(block == expected_block && type == PICC_AUTHENT1A + ((sends - 1) % 2));
+        assert(block == expected_block && type == PICC_AUTHENT1A + ((sends - calibration) % 2));
     }
     pending_nonce = prng_successor(base_nonce, sends * 13);
     struct Crypto1State cipher;
-    crypto1_init(&cipher, sends == 0 ? known_key : target_key);
+    crypto1_init(&cipher, sends < calibration ? known_key : target_key);
     uint32_t enc = pending_nonce ^ crypto1_word(&cipher, uid ^ pending_nonce, 0);
     num_to_bytes(enc, 4, out);
     for (unsigned i = 0; i < 4; i++) parity[i] = oddparity8(enc >> (24 - 8 * i)) ^ ((sends + i) & 1);
@@ -86,6 +89,13 @@ static uint8_t send_cmd(struct Crypto1State *state, uint8_t nested, uint8_t type
     *status = STATUS_HF_TAG_OK;
     return 32;
 }
+
+// Capture-window timing (BLE stretched selects) needs a clock; the synthetic peer answers instantly.
+static uint32_t app_timer_cnt_get(void) { return 0; }
+static uint32_t app_timer_cnt_diff_compute(uint32_t now, uint32_t start) { return now - start; }
+#ifndef APP_TIMER_TICKS
+#define APP_TIMER_TICKS(ms) (ms)
+#endif
 
 // The script extracts these functions verbatim from the production source.
 #include "recovery_under_test.c"
@@ -119,10 +129,10 @@ static void collect(unsigned first, unsigned count) {
     assert(mf1_static_encrypted_nonces_with_key(known_key, 19, PICC_AUTHENT1A,
         count, first, captured, &acquired, &captured_uid) == STATUS_HF_TAG_OK);
     assert(captured_uid == uid && acquired == count - first);
-    assert(sends == 1U + 2U * acquired);
+    assert(sends == calibration + 2U * acquired);
     for (unsigned sector = first; sector < count; sector++)
         for (unsigned type = 0; type < 2; type++) {
-            unsigned index = 1 + (sector - first) * 2 + type;
+            unsigned index = calibration + (sector - first) * 2 + type;
             uint32_t nt = prng_successor(base_nonce, index * 13);
             const uint8_t *record = captured[sector] + type * 7;
             assert(bytes_to_num(record, 2) == (nt >> 16));
@@ -219,8 +229,8 @@ static void command_range(unsigned first, unsigned count) {
     sends = auth_calls = 0;
     backdoor_mode = false;
     response = cmd_processor_mf1_enc_nested_with_key(2023, 0, 10, payload);
-    assert(response->command == 2023 && sends == 1 + 2 * (count - first));
-    check_range_response(response, first, count, 1);
+    assert(response->command == 2023 && sends == calibration + 2 * (count - first));
+    check_range_response(response, first, count, calibration);
 }
 
 static void invalid_ranges(void) {

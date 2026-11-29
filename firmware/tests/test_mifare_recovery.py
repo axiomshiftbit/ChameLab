@@ -63,7 +63,8 @@ def main():
             generated.write_text(correct)
             print("Regression control: the old sector-zero reply copy fails the wire-level test.")
         (temp / "darkside_under_test.c").write_text("\n\n".join(function(toolbox, s) for s in [
-            "static bool darkside_expired(", "static uint8_t darkside_select_nonces(",
+            "static bool darkside_expired(", "static uint8_t filter_stretched_samples(",
+            "static uint8_t darkside_select_nonces(",
             "uint8_t darkside_recover_key("]))
         darkside = temp / "test-darkside"
         subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",

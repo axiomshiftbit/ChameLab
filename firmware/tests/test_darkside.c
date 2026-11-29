@@ -23,6 +23,7 @@ static uint32_t *hw_get_led_array(void) { return leds; }
 static void nrf_gpio_pin_set(unsigned pin) { assert(pin < 8); }
 static void nrf_gpio_pin_clear(unsigned pin) { assert(pin < 8); }
 static void crc_14a_append(uint8_t *bytes, unsigned length) { }
+static uint32_t g_ant_reset_delay = 100; // production default; resets the window baseline when changed
 static void reset_radio_field_with_delay(void) { ticks += mode == EXPIRE_DURING_SELECTION ? 10000 : 150; }
 static uint8_t pcd_14a_reader_scan_auto(picc_14a_tag_t *info) { return STATUS_HF_TAG_OK; }
 static uint8_t pcd_14a_reader_fast_select(picc_14a_tag_t *info) { return STATUS_HF_TAG_OK; }

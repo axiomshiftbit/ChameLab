@@ -84,6 +84,8 @@ static void start_lf_125khz_radio(void) { radio++; }
 static void stop_lf_125khz_radio(void) {}
 static void bsp_delay_ms(int unused) {}
 static void bsp_wdt_feed(void) {}
+/* Per-reader SAADC callback generations (file statics in each reader). */
+static volatile uint32_t m_cb_gen, m_active_gen;
 /* The DMA Electra confirmation reads the radio; allocations are what this test checks. */
 static bool electra_dma_read(void *codec, uint8_t *data) { (void)codec; (void)data; return false; }
 """
