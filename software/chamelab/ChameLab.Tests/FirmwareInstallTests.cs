@@ -97,6 +97,37 @@ public class FirmwareInstallTests
         Assert.Equal(0, scanner.Connections);
     }
 
+    [Fact]
+    public async Task DeviceThatStaysOffAfterFlashIsReportedAsNotReconnected()
+    {
+        var scanner = new Scanner { Kind = TransportKind.Ble, ShowOriginal = false };
+        var device = new DeviceService([scanner]);
+        var recovery = new FirmwareRecoveryStore(new MemoryKeyValueStore());
+        var target = new FirmwareUpdateTarget(scanner.Candidate, Original, new Target());
+        var service = new FirmwareUpdateService(device, [], recovery: recovery) { ReconnectTimeout = TimeSpan.FromMilliseconds(200) };
+        await Assert.ThrowsAsync<FirmwareNotReconnectedException>(() => service.InstallAsync(
+            DfuPackage.Parse(DfuPackageTests.Zip()), target, new Progress<FirmwareUpdateProgress>()));
+        Assert.Equal(0, scanner.Connections);
+        Assert.NotNull(recovery.Load()); // the version was never read back
+    }
+
+    [Fact]
+    public async Task WrongDeviceAfterFlashIsNotMistakenForAPoweredOffOne()
+    {
+        var scanner = new Scanner();
+        var device = new DeviceService([scanner]);
+        var other = Original with { ChipId = "1111111111111111" };
+        var service = new FirmwareUpdateService(device, []) { ReconnectTimeout = TimeSpan.FromMilliseconds(300) };
+        try
+        {
+            var ex = await Assert.ThrowsAsync<TimeoutException>(() => service.InstallAsync(
+                DfuPackage.Parse(DfuPackageTests.Zip()), new(scanner.Candidate, other, new Target()),
+                new Progress<FirmwareUpdateProgress>()));
+            Assert.IsNotType<FirmwareNotReconnectedException>(ex);
+        }
+        finally { await device.DisconnectAsync(); }
+    }
+
     private sealed class Target : IDfuTarget
     {
         public int Opens;

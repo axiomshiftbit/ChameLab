@@ -4564,4 +4564,10 @@ Gleiche Bytes: {1}; unterschiedlich: {2}; unbekannt: {3}.</value>
   <data name="Slots_PasswordCount" xml:space="preserve">
     <value>Gesammelte Passwörter</value>
   </data>
+  <data name="Firmware_WaitingRestartBle" xml:space="preserve">
+    <value>Warte auf den Neustart des Geräts… Im Akkubetrieb schaltet es sich nach dem Update aus – drücken Sie die Taste B zweimal mit einer Sekunde Pause, um es einzuschalten.</value>
+  </data>
+  <data name="Firmware_InstalledWakeBle" xml:space="preserve">
+    <value>Die Firmware wurde installiert. Im Akkubetrieb schaltet sich das Gerät nach dem Update aus – drücken Sie die Taste B zweimal mit einer Sekunde Pause, um es einzuschalten, und verbinden Sie es auf der Seite „Verbinden“ erneut.</value>
+  </data>
 </root>

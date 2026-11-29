@@ -4564,4 +4564,10 @@ Bytes iguales: {1}; distintos: {2}; desconocidos: {3}.</value>
   <data name="Slots_PasswordCount" xml:space="preserve">
     <value>Contraseñas recopiladas</value>
   </data>
+  <data name="Firmware_WaitingRestartBle" xml:space="preserve">
+    <value>Esperando a que el dispositivo se reinicie… Con batería, se apaga tras actualizar: pulsa el botón B dos veces con una pausa de 1 segundo para encenderlo.</value>
+  </data>
+  <data name="Firmware_InstalledWakeBle" xml:space="preserve">
+    <value>El firmware se instaló. Con batería, el dispositivo se apaga tras actualizar: pulsa el botón B dos veces con una pausa de 1 segundo para encenderlo y vuelve a conectarlo desde la página Conectar.</value>
+  </data>
 </root>

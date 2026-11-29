@@ -20,6 +20,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: mfkey32 recovers every distinct reader key for the same block and key type in nonce collection, the recovery wizard and the CLI (`hf mf elog --decrypt`) instead of stopping at the first one; exchanges already explained by a found key are not paired again (from upstream 4229c02).
  - ChameLab: "Skip sector" during MIFARE key search and recovery attacks moves the sector to the end of the queue instead of dropping it (the button is disabled on the last sector in the queue), and Auto and manual recovery attacks honor the selected start sector and random sector order (from upstream 81c3120).
  - ChameLab: Clear BLE bonds, Reset settings and Factory reset on the Chameleon page run again after confirmation: the confirmation popup closed before its command started and the action was dropped (the problem from upstream 7fc550d, fixed without the redesign).
+ - ChameLab: Bluetooth firmware updates on battery no longer end in an error: the bootloader powers the Chameleon off after flashing, so while waiting and when it does not come back the app says to press button B twice (with a 1-second pause) and reconnect; a different device or another failure is still reported (from upstream 2b160e7).
+ - ChameLab (Android): Bluetooth firmware updates send data in 4-byte multiples whatever MTU was negotiated, recognize the bootloader when the Secure DFU UUID is not first in its advertisement, and keep the screen on during the update (from upstream d378c2c).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary

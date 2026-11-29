@@ -27,6 +27,9 @@ public sealed record FirmwareUpdateTarget(TransportCandidate Candidate, DeviceIn
 
 public enum FirmwareUpdateStep { Downloading, Checking, Restarting, WaitingForBootloader, Flashing, Reconnecting }
 
+/// <summary>The image was flashed but the device was not found again before the reconnect timeout.</summary>
+public sealed class FirmwareNotReconnectedException(string message) : TimeoutException(message);
+
 public readonly record struct FirmwareUpdateProgress(FirmwareUpdateStep Step, double Fraction = 0);
 
 /// <summary>
@@ -34,13 +37,13 @@ public readonly record struct FirmwareUpdateProgress(FirmwareUpdateStep Step, do
 /// the device into its bootloader, flashes it over USB serial or BLE and reconnects.
 /// </summary>
 public sealed partial class FirmwareUpdateService(DeviceService device, IReadOnlyList<IDfuLocator> locators, HttpClient? http = null,
-    FirmwareRecoveryStore? recovery = null)
+    FirmwareRecoveryStore? recovery = null, WakeLockService? wakeLock = null)
 {
     /// <summary>Where releases (with <c>ultra-dfu-app.zip</c> / <c>lite-dfu-app.zip</c>) are published.</summary>
     public const string Repository = "axiomshiftbit/ChameLab";
 
     private static readonly TimeSpan BootloaderTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan ReconnectTimeout = TimeSpan.FromSeconds(40);
+    internal TimeSpan ReconnectTimeout { get; init; } = TimeSpan.FromSeconds(40);
 
     private static readonly HttpClient SharedHttp = CreateHttp();
     private HttpClient Http => http ?? SharedHttp;
@@ -160,6 +163,8 @@ public sealed partial class FirmwareUpdateService(DeviceService device, IReadOnl
         if (!await _installGate.WaitAsync(0, ct)) throw new InvalidOperationException(Strings.Firmware_Installing);
         try
         {
+            // A phone that locks its screen may suspend the app mid-transfer.
+            await using var awake = wakeLock is not null ? await wakeLock.AcquireAsync() : null;
             progress.Report(new(FirmwareUpdateStep.Checking));
             package.RequireModel(target.Device.Model);
             if (device.Client is { } client)
@@ -199,25 +204,34 @@ public sealed partial class FirmwareUpdateService(DeviceService device, IReadOnl
             progress.Report(new(FirmwareUpdateStep.Reconnecting));
             // Candidate and identity survive retries. Never declare success merely because the
             // transfer reached 100%, or connect to the first unrelated device in the scan result.
-            await PollAsync(async token =>
+            try
             {
-                var found = await device.ScanAsync(target.Candidate.Kind, token);
-                var candidate = found.FirstOrDefault(c => c.Id == target.Candidate.Id);
-                if (candidate is null && locators.FirstOrDefault(l => l.Kind == target.Candidate.Kind) is { } locator)
+                await PollAsync(async token =>
                 {
-                    var matching = await Task.Run(() => found.Where(c => locator.MatchesApplication(c, target.Device)).ToArray(), token);
-                    if (matching.Length > 1) throw new InvalidOperationException(Strings.Firmware_WrongDevice);
-                    candidate = matching.SingleOrDefault();
-                }
-                if (candidate is null) return null;
-                await device.ConnectAsync(candidate, token);
-                if (device.DeviceInfo is not { } info || info.ChipId != target.Device.ChipId || info.Model != target.Device.Model)
-                {
-                    await device.DisconnectAsync();
-                    throw new InvalidOperationException(Strings.Firmware_WrongDevice);
-                }
-                return info;
-            }, ReconnectTimeout, ct, Strings.Firmware_DidNotReturn);
+                    var found = await device.ScanAsync(target.Candidate.Kind, token);
+                    var candidate = found.FirstOrDefault(c => c.Id == target.Candidate.Id);
+                    if (candidate is null && locators.FirstOrDefault(l => l.Kind == target.Candidate.Kind) is { } locator)
+                    {
+                        var matching = await Task.Run(() => found.Where(c => locator.MatchesApplication(c, target.Device)).ToArray(), token);
+                        if (matching.Length > 1) throw new InvalidOperationException(Strings.Firmware_WrongDevice);
+                        candidate = matching.SingleOrDefault();
+                    }
+                    if (candidate is null) return null;
+                    await device.ConnectAsync(candidate, token);
+                    if (device.DeviceInfo is not { } info || info.ChipId != target.Device.ChipId || info.Model != target.Device.Model)
+                    {
+                        await device.DisconnectAsync();
+                        throw new InvalidOperationException(Strings.Firmware_WrongDevice);
+                    }
+                    return info;
+                }, ReconnectTimeout, ct, Strings.Firmware_DidNotReturn);
+            }
+            // Nothing answered at all: on battery the bootloader powers off after DFU instead of
+            // restarting, so the device waits for a button press (the recovery entry stays saved).
+            catch (TimeoutException ex) when (ex.InnerException is null)
+            {
+                throw new FirmwareNotReconnectedException(ex.Message);
+            }
             if (expectedVersion is { } expected &&
                 (FirmwareVersion.OfDevice(device.DeviceInfo!.GitVersion, device.DeviceInfo.FirmwareVersion) is not { } actual || actual.CompareTo(expected) != 0))
                 throw new InvalidOperationException(Strings.Firmware_VersionNotConfirmed);

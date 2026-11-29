@@ -101,12 +101,22 @@ public sealed class BleDfuLocator : IDfuLocator
             return ours is null ? null : await BleDfuChannel.OpenAsync(adapter, ours, ct);
         }
 
-        private static bool IsBootloader(IDevice d) =>
-            d.Name is { } name && (name.StartsWith("CU-", StringComparison.Ordinal) || name.StartsWith("CL-", StringComparison.Ordinal)) ||
-            Records(d).Any(r =>
-                r.Type is AdvertisementRecordType.UuidsComplete16Bit or AdvertisementRecordType.UuidsIncomplete16Bit &&
-                r.Data.Length >= 2 && r.Data[0] == 0x59 && r.Data[1] == 0xFE);
+    }
 
+    internal static bool IsBootloader(IDevice d) =>
+        d.Name is { } name && (name.StartsWith("CU-", StringComparison.Ordinal) || name.StartsWith("CL-", StringComparison.Ordinal)) ||
+        Records(d).Any(r =>
+            r.Type is AdvertisementRecordType.UuidsComplete16Bit or AdvertisementRecordType.UuidsIncomplete16Bit &&
+            ListsSecureDfuUuid(r.Data));
+
+    /// <summary>Any entry of a 16-bit UUID list (little-endian) is 0xFE59, not only the first one.</summary>
+    private static bool ListsSecureDfuUuid(byte[]? data)
+    {
+        if (data is null) return false;
+        for (var i = 0; i + 2 <= data.Length; i += 2)
+            if (data[i] == 0x59 && data[i + 1] == 0xFE)
+                return true;
+        return false;
     }
 
     /// <summary>
@@ -120,7 +130,7 @@ public sealed class BleDfuLocator : IDfuLocator
         if (own is not null && own.AsSpan(0, 5).SequenceEqual(app.AsSpan(0, 5)) && own[5] == (byte)(app[5] + 1)) return true;
         return Records(d).Any(r =>
             r.Type == AdvertisementRecordType.ManufacturerSpecificData &&
-            r.Data.Length >= 8 && r.Data[0] == 0xFF && r.Data[1] == 0xFF && r.Data.AsSpan(2, 6).SequenceEqual(app));
+            r.Data is { Length: >= 8 } && r.Data[0] == 0xFF && r.Data[1] == 0xFF && r.Data.AsSpan(2, 6).SequenceEqual(app));
     }
 
     private static IEnumerable<AdvertisementRecord> Records(IDevice d) =>
@@ -146,7 +156,21 @@ public sealed class BleDfuChannel : IDfuChannel
         _device = device;
     }
 
+    internal const int MaxRequestedMtu = 247;
+    private const int MaxPayloadSize = MaxRequestedMtu - 3;
+
     public int MaxDataSize { get; private set; } = 20;
+
+    /// <summary>
+    /// The DFU payload for the ATT MTU <see cref="IDevice.RequestMtuAsync"/> reported (minus its 3-byte
+    /// header). The nRF5 bootloader writes flash in 4-byte words, so the payload is a multiple of 4:
+    /// an MTU of 185 gives 180, not 182.
+    /// </summary>
+    internal static int DataSizeForMtu(int reportedMtu)
+    {
+        var payload = Math.Min(reportedMtu - 3, MaxPayloadSize) & ~3;
+        return payload >= 20 ? payload : 20;
+    }
 
     // Below the bootloader's 8 receive buffers (NRF_DFU_BLE_BUFFERS), so data writes never overrun it.
     public int PacketReceiptInterval => 6;
@@ -161,13 +185,7 @@ public sealed class BleDfuChannel : IDfuChannel
             adapter.DeviceDisconnected += channel.OnDisconnected;
             adapter.DeviceConnectionLost += channel.OnConnectionLost;
 
-            try
-            {
-                var mtu = await device.RequestMtuAsync(247, ct).WaitAsync(ResponseTimeout, ct);
-                if (mtu > 23) channel.MaxDataSize = mtu - 3; // minus the ATT header
-            }
-            catch (OperationCanceledException) { throw; }
-            catch { /* stay at the default 23-byte MTU */ }
+            await channel.UpdateMaxDataSizeAsync(ct);
 
             var service = await device.GetServiceAsync(SecureDfuService.Service, ct).WaitAsync(ResponseTimeout, ct)
                 ?? throw new InvalidOperationException(Strings.Dfu_NoService);
@@ -187,6 +205,17 @@ public sealed class BleDfuChannel : IDfuChannel
             await channel.DisposeAsync();
             throw;
         }
+    }
+
+    private async Task UpdateMaxDataSizeAsync(CancellationToken ct)
+    {
+        try
+        {
+            var mtu = await _device.RequestMtuAsync(MaxRequestedMtu, ct).WaitAsync(ResponseTimeout, ct);
+            MaxDataSize = DataSizeForMtu(mtu);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch { /* stay at the default 23-byte MTU */ }
     }
 
     private void OnControlValue(object? sender, CharacteristicUpdatedEventArgs e)

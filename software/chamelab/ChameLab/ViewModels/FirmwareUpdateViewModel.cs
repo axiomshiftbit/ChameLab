@@ -322,7 +322,9 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
                     case FirmwareUpdateStep.Restarting: SetStep(Strings.Firmware_Restarting); break;
                     case FirmwareUpdateStep.WaitingForBootloader: SetStep(Strings.Firmware_WaitingBootloader); break;
                     case FirmwareUpdateStep.Flashing: SetStep(string.Format(Strings.Firmware_Flashing, p.Fraction), p.Fraction); break;
-                    case FirmwareUpdateStep.Reconnecting: SetStep(Strings.Firmware_WaitingRestart); break;
+                    case FirmwareUpdateStep.Reconnecting:
+                        SetStep(_overBle ? Strings.Firmware_WaitingRestartBle : Strings.Firmware_WaitingRestart);
+                        break;
                 }
             }), expectedVersion: _expectedVersion);
 
@@ -332,6 +334,16 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
             StepText = _device.DeviceInfo is { } info
                 ? string.Format(Strings.Firmware_NowRuns, info.ModelName, info.FullFirmwareVersion)
                 : Strings.Firmware_Restarted;
+            Dialog = FirmwareDialog.Done;
+        }
+        catch (FirmwareNotReconnectedException) when (_overBle)
+        {
+            // On battery the bootloader powers off after DFU instead of restarting: the device waits for
+            // button B, so the new version cannot be read back until it is woken and reconnected.
+            _package = null;
+            _target = null;
+            InstallTitle = Strings.Firmware_Updated;
+            StepText = Strings.Firmware_InstalledWakeBle;
             Dialog = FirmwareDialog.Done;
         }
         catch (Exception ex)

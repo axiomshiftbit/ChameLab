@@ -4564,4 +4564,10 @@ Bytes iguais: {1}; diferentes: {2}; desconhecidos: {3}.</value>
   <data name="Slots_PasswordCount" xml:space="preserve">
     <value>Senhas coletadas</value>
   </data>
+  <data name="Firmware_WaitingRestartBle" xml:space="preserve">
+    <value>Aguardando o dispositivo reiniciar… Na bateria, ele desliga após atualizar — pressione o botão B duas vezes com uma pausa de 1 segundo para ligá-lo.</value>
+  </data>
+  <data name="Firmware_InstalledWakeBle" xml:space="preserve">
+    <value>O firmware foi instalado. Na bateria, o dispositivo desliga após atualizar — pressione o botão B duas vezes com uma pausa de 1 segundo para ligá-lo e reconecte-o pela página Conectar.</value>
+  </data>
 </root>
