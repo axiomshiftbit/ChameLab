@@ -22,6 +22,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: Clear BLE bonds, Reset settings and Factory reset on the Chameleon page run again after confirmation: the confirmation popup closed before its command started and the action was dropped (the problem from upstream 7fc550d, fixed without the redesign).
  - ChameLab: Bluetooth firmware updates on battery no longer end in an error: the bootloader powers the Chameleon off after flashing, so while waiting and when it does not come back the app says to press button B twice (with a 1-second pause) and reconnect; a different device or another failure is still reported (from upstream 2b160e7).
  - ChameLab (Android): Bluetooth firmware updates send data in 4-byte multiples whatever MTU was negotiated, recognize the bootloader when the Secure DFU UUID is not first in its advertisement, and keep the screen on during the update (from upstream d378c2c).
+ - Firmware: EM410x Electra cards read reliably over Bluetooth: LF edges are timed by GPIOTE/PPI hardware, an Electra frame must repeat before it is reported, and a short frame is confirmed with an uninterrupted SPIM DMA capture before it is returned as plain EM410x (from upstream 48f6931).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary

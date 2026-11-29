@@ -84,6 +84,8 @@ static void start_lf_125khz_radio(void) { radio++; }
 static void stop_lf_125khz_radio(void) {}
 static void bsp_delay_ms(int unused) {}
 static void bsp_wdt_feed(void) {}
+/* The DMA Electra confirmation reads the radio; allocations are what this test checks. */
+static bool electra_dma_read(void *codec, uint8_t *data) { (void)codec; (void)data; return false; }
 """
         harness += "\n".join(f"extern const protocol {p};" for p in protocols)
         harness += "\nstatic const protocol *em410x_protocols[] = {&em410x_64, &em410x_32, &em410x_16, &em410x_electra};\nstatic const size_t em410x_protocols_size = 4;\n"
