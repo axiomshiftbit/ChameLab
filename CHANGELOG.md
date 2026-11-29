@@ -12,6 +12,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - Firmware: changing the card type of an inactive slot no longer replaces the active slot's card in memory, so a following save cannot overwrite the active slot with another slot's dump (from upstream 1c7a680).
  - ChameLab: the missed-scan sound and vibration now also play when an HF scan or the Ultralight dump pre-check finds no tag (from upstream 81d28ed).
  - ChameLab (Android): saved files no longer get a doubled extension such as `key.dic.dic` (from upstream 7ab4abf).
+ - ChameLab: Bluetooth connections no longer hang on Android, iOS and Web: every connection step has its own timeout with a stage code in the error (`[BLE/CONNECT]`, `SERVICE`, `RX`, `TX`, `NOTIFY`), the MTU is negotiated after GATT setup with a short timeout, the device found by the scan is connected directly, and USB and network connections open off the UI thread (from upstream e430b57, c0b88e5, 0391383).
+ - ChameLab: mobile Bluetooth discovery lists only devices named Chameleon; unrelated devices with the Nordic UART service no longer appear (from upstream c0b88e5).
 
 ## [v1.6.0][2026-11-20] · firmware v2.3.21-cl
 ### Summary

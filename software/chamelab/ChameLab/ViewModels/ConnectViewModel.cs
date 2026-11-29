@@ -213,10 +213,16 @@ public sealed class ConnectViewModel : PageViewModelBase
 
     private Task ConnectAsync() => RunAsync(async () =>
     {
-        if (Selected is null) { ReportError(Strings.Connect_SelectFirst); return; }
+        if (Selected is not { } selected) { ReportError(Strings.Connect_SelectFirst); return; }
         // A BLE connection attempt made while the adapter is scanning may stall or fail.
         StopWatchers();
-        try { await _device.ConnectAsync(Selected); }
+        // Opening a serial port blocks, sometimes for seconds, so it runs off the UI thread.
+        // BLE stays on the UI thread, where Android's GATT stack expects connection calls.
+        try
+        {
+            if (selected.Kind == TransportKind.Ble) await _device.ConnectAsync(selected);
+            else await Task.Run(() => _device.ConnectAsync(selected));
+        }
         finally
         {
             if (_pollTimer is not null && _device.State != ConnectionState.Connected) StartWatchers();
@@ -226,6 +232,6 @@ public sealed class ConnectViewModel : PageViewModelBase
     private Task ConnectManualAsync() => RunAsync(async () =>
     {
         var candidate = TcpScanner.Candidate(ManualEndpoint);
-        await _device.ConnectAsync(candidate);
+        await Task.Run(() => _device.ConnectAsync(candidate));
     });
 }

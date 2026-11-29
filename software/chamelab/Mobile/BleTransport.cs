@@ -36,20 +36,54 @@ internal static class NordicUart
 /// </summary>
 public sealed class BleTransport : ITransport
 {
+    internal const int MaxRequestedMtu = 247;
+    internal const int MaxMtuPayload = MaxRequestedMtu - 3;
+
+    private static readonly TimeSpan DefaultScanWaitTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan DefaultGattTimeout = TimeSpan.FromSeconds(10);
+    // Enabling notifications may wait for the system pairing dialog when BLE pairing is on.
+    private static readonly TimeSpan DefaultStartUpdatesTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan DefaultMtuTimeout = TimeSpan.FromSeconds(3);
+
     private readonly IAdapter _adapter;
     private readonly Guid deviceId;
     private readonly string displayName;
     private readonly Action<IDevice> _releaseNative;
+    private readonly IDevice? _discoveredDevice;
+    private readonly Func<CancellationToken, Task> _waitForScan;
+    private readonly bool _isApple;
+    private readonly TimeSpan _scanWaitTimeout, _connectTimeout, _gattTimeout, _startUpdatesTimeout, _mtuTimeout;
 
     public BleTransport(Guid deviceId, string displayName)
         : this(deviceId, displayName, CrossBluetoothLE.Current.Adapter) { }
 
-    internal BleTransport(Guid deviceId, string displayName, IAdapter adapter, Action<IDevice>? releaseNative = null)
+    internal BleTransport(
+        Guid deviceId,
+        string displayName,
+        IAdapter adapter,
+        Action<IDevice>? releaseNative = null,
+        IDevice? discoveredDevice = null,
+        Func<CancellationToken, Task>? waitForScan = null,
+        bool? isApple = null,
+        TimeSpan? scanWaitTimeout = null,
+        TimeSpan? connectTimeout = null,
+        TimeSpan? gattTimeout = null,
+        TimeSpan? startUpdatesTimeout = null,
+        TimeSpan? mtuTimeout = null)
     {
         this.deviceId = deviceId;
         this.displayName = displayName;
         _adapter = adapter;
         _releaseNative = releaseNative ?? ReleaseNative;
+        _discoveredDevice = discoveredDevice;
+        _waitForScan = waitForScan ?? BleScanner.WaitForScanAsync;
+        _isApple = isApple ?? (OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst());
+        _scanWaitTimeout = scanWaitTimeout ?? DefaultScanWaitTimeout;
+        _connectTimeout = connectTimeout ?? DefaultConnectTimeout;
+        _gattTimeout = gattTimeout ?? DefaultGattTimeout;
+        _startUpdatesTimeout = startUpdatesTimeout ?? DefaultStartUpdatesTimeout;
+        _mtuTimeout = mtuTimeout ?? DefaultMtuTimeout;
     }
 
     private IDevice? _device;
@@ -65,39 +99,54 @@ public sealed class BleTransport : ITransport
     public TransportKind Kind => TransportKind.Ble;
     public string DisplayName => displayName;
     public bool IsConnected => _device?.State == DeviceState.Connected;
+    internal int MtuPayload => _mtuPayload;
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
-        // StopWatching cancels the window, but native scan cleanup is asynchronous.
-        await BleScanner.WaitForScanAsync(ct);
-        using var opening = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        opening.CancelAfter(TimeSpan.FromSeconds(20));
-        ct = opening.Token;
+        // StopWatching cancels the window, but native scan cleanup is asynchronous. Bound the wait
+        // so a StopScanning callback that never arrives cannot block connecting forever.
+        using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            waiting.CancelAfter(_scanWaitTimeout);
+            try { await _waitForScan(waiting.Token).WaitAsync(waiting.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                Console.WriteLine("[BLE] Timed out waiting for scan cleanup; connecting anyway.");
+            }
+        }
         // A cached GATT may still look connected after Android suspended the activity.
         // Close only this device's old session before opening a fresh one.
         foreach (var stale in _adapter.ConnectedDevices ?? Array.Empty<IDevice>())
             if (stale.Id == deviceId) await CloseDeviceAsync(stale);
-        _device = await _adapter.ConnectToKnownDeviceAsync(deviceId,
-            new ConnectParameters(autoConnect: false, forceBleTransport: true), ct);
 
-        // Larger MTU greatly improves throughput; ignore if unsupported.
-        try
+        // Android's default transport may pick BR/EDR for a device it has not cached as LE.
+        var parameters = new ConnectParameters(autoConnect: false, forceBleTransport: true);
+        await RunStepAsync("CONNECT", _connectTimeout, ct, async step =>
         {
-            var mtu = await _device.RequestMtuAsync(247, ct).WaitAsync(ct);
-            if (mtu > 3) _mtuPayload = mtu - 3; // minus ATT header
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { /* best effort */ }
+            if (_discoveredDevice is { } known)
+            {
+                // Kept before awaiting, so DisposeAsync closes a connect attempt that timed out.
+                _device = known;
+                await _adapter.ConnectToDeviceAsync(known, parameters, step).WaitAsync(step);
+            }
+            else
+            {
+                _device = await _adapter.ConnectToKnownDeviceAsync(deviceId, parameters, step).WaitAsync(step);
+            }
+        });
 
         // Android starts on a slow, power-saving interval; commands are request/response round trips.
-        try { _device.UpdateConnectionInterval(ConnectionInterval.High); }
+        try { _device!.UpdateConnectionInterval(ConnectionInterval.High); }
         catch { /* not supported on this platform */ }
 
-        var service = await _device.GetServiceAsync(NordicUart.Service, ct).WaitAsync(ct)
+        var service = await RunStepAsync("SERVICE", _gattTimeout, ct,
+                step => _device!.GetServiceAsync(NordicUart.Service, step).WaitAsync(step))
             ?? throw new InvalidOperationException(Strings.Ble_NoUart);
-        _rx = await service.GetCharacteristicAsync(NordicUart.Rx, ct).WaitAsync(ct)
+        _rx = await RunStepAsync("RX", _gattTimeout, ct,
+                step => service.GetCharacteristicAsync(NordicUart.Rx, step).WaitAsync(step))
             ?? throw new InvalidOperationException(Strings.Ble_NoRx);
-        _tx = await service.GetCharacteristicAsync(NordicUart.Tx, ct).WaitAsync(ct)
+        _tx = await RunStepAsync("TX", _gattTimeout, ct,
+                step => service.GetCharacteristicAsync(NordicUart.Tx, step).WaitAsync(step))
             ?? throw new InvalidOperationException(Strings.Ble_NoTx);
 
         // Acknowledged writes: a write command the device rejects (e.g. BLE pairing is enabled and
@@ -106,10 +155,57 @@ public sealed class BleTransport : ITransport
         _rx.WriteType = CharacteristicWriteType.WithResponse;
 
         _tx.ValueUpdated += OnTxValueUpdated;
-        await _tx.StartUpdatesAsync(ct).WaitAsync(ct);
+        await RunStepAsync("NOTIFY", _startUpdatesTimeout, ct,
+            step => _tx.StartUpdatesAsync(step).WaitAsync(step));
+
+        // MTU only after GATT discovery and the CCCD write: the firmware starts its own ATT MTU
+        // exchange on connect and Android 14+ negotiates 517 by itself, so a request right after
+        // connecting can collide with it and onMtuChanged never arrives.
+        await UpdateMtuPayloadAsync(ct);
 
         _adapter.DeviceDisconnected += OnDeviceDisconnected;
         _adapter.DeviceConnectionLost += OnDeviceConnectionLost;
+    }
+
+    private static async Task RunStepAsync(string step, TimeSpan timeout, CancellationToken ct, Func<CancellationToken, Task> action) =>
+        await RunStepAsync<bool>(step, timeout, ct, async token => { await action(token); return true; });
+
+    private static async Task<T> RunStepAsync<T>(string step, TimeSpan timeout, CancellationToken ct, Func<CancellationToken, Task<T>> action)
+    {
+        using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stepCts.CancelAfter(timeout);
+        try
+        {
+            return await action(stepCts.Token);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            Console.WriteLine($"[BLE] Step {step} timed out after {timeout.TotalSeconds:0.#} s.");
+            // The stage code stays readable in a screenshot of the localized message.
+            throw new TimeoutException($"{Strings.Ble_ConnectTimeout} [BLE/{step}]", ex);
+        }
+    }
+
+    private async Task UpdateMtuPayloadAsync(CancellationToken ct)
+    {
+        using var mtuCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        mtuCts.CancelAfter(_mtuTimeout);
+        try
+        {
+            var mtu = await _device!.RequestMtuAsync(MaxRequestedMtu, mtuCts.Token).WaitAsync(mtuCts.Token);
+            // Plugin.BLE on Apple platforms returns GetMaximumWriteValueLength(WithoutResponse),
+            // which already excludes the 3-byte ATT header.
+            var payload = Math.Min(_isApple ? mtu : mtu - 3, MaxMtuPayload);
+            if (payload >= 20) _mtuPayload = payload;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Console.WriteLine("[BLE] MTU negotiation timed out; keeping the 20-byte payload.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.WriteLine($"[BLE] MTU negotiation failed; keeping the 20-byte payload: {ex.GetType().Name}");
+        }
     }
 
     private void OnTxValueUpdated(object? sender, CharacteristicUpdatedEventArgs e)
@@ -222,8 +318,8 @@ public sealed class BleTransport : ITransport
 }
 
 /// <summary>
-/// Scans for nearby Chameleon devices advertising over BLE. Matches devices that
-/// advertise the Nordic UART service or whose name begins with "Chameleon".
+/// Scans for nearby Chameleon devices advertising a name beginning with "Chameleon".
+/// The Nordic UART service alone does not identify a Chameleon: unrelated devices use it too.
 /// </summary>
 public sealed class BleScanner : ITransportScanner, ITransportWatcher
 {
@@ -271,6 +367,8 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
     // A watched device stays listed while it was seen in the current or the previous window, so it
     // drops out about one window after it goes to sleep or out of range.
     private readonly object _watchGate = new();
+    // Native handles from scanning, so connecting does not have to look the device up again by ID.
+    private readonly ConcurrentDictionary<Guid, IDevice> _discovered = new();
     private CancellationTokenSource? _watch;
     private Action<IReadOnlyList<TransportCandidate>>? _changed;
     private Dictionary<Guid, TransportCandidate> _lastWindow = new();
@@ -397,6 +495,7 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
                      .Concat(_adapter.GetSystemConnectedOrPairedDevices() ?? Array.Empty<IDevice>()))
         {
             if (d.State is not (DeviceState.Connected or DeviceState.Limited) || !IsChameleon(d)) continue;
+            _discovered[d.Id] = d;
             var candidate = Candidate(d, "Bluetooth LE");
             found[d.Id] = candidate;
             Seen(candidate, d.Id);
@@ -412,13 +511,14 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
         {
             var d = e.Device;
             if (d is null || !IsChameleon(d)) return;
+            _discovered[d.Id] = d;
             var candidate = Candidate(d, $"BLE · RSSI {d.Rssi}");
             found[d.Id] = candidate;
             Seen(candidate, d.Id);
         }
 
-        // Re-evaluate every packet: a first advertisement may lack the name or the NUS
-        // UUID carried in a later scan response. Also refresh sightings throughout the window.
+        // Re-evaluate every packet: a first advertisement may lack the Chameleon name
+        // carried in a later scan response. Also refresh sightings throughout the window.
         _adapter.DeviceAdvertised += OnDiscovered;
         try
         {
@@ -434,52 +534,24 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
         catch (OperationCanceledException) { /* scan window elapsed */ }
         finally
         {
-            try { await _adapter.StopScanningForDevicesAsync(); } catch { /* ignore */ }
+            try { await _adapter.StopScanningForDevicesAsync().WaitAsync(TimeSpan.FromSeconds(3)); } catch { /* ignore */ }
             _adapter.DeviceAdvertised -= OnDiscovered;
         }
 
         return new List<TransportCandidate>(found.Values);
     }
 
-    public ITransport Create(TransportCandidate candidate) =>
-        new BleTransport(Guid.Parse(candidate.Id), candidate.DisplayName, _adapter);
+    public ITransport Create(TransportCandidate candidate)
+    {
+        var id = Guid.Parse(candidate.Id);
+        _discovered.TryGetValue(id, out var device);
+        return new BleTransport(id, candidate.DisplayName, _adapter, discoveredDevice: device);
+    }
 
     private static TransportCandidate Candidate(IDevice d, string detail) => new(
         TransportKind.Ble, d.Id.ToString(),
-        string.IsNullOrWhiteSpace(d.Name) ? "Chameleon (BLE)" : d.Name!, detail);
+        d.Name!, detail);
 
-    private static bool IsChameleon(IDevice d)
-    {
-        if (!string.IsNullOrEmpty(d.Name) &&
-            d.Name!.StartsWith("Chameleon", StringComparison.OrdinalIgnoreCase))
-            return true;
-        foreach (var record in d.AdvertisementRecords ?? new List<AdvertisementRecord>())
-        {
-            if (record.Type is AdvertisementRecordType.UuidsComplete128Bit
-                    or AdvertisementRecordType.UuidsIncomplete128Bit &&
-                ListsNus(record.Data))
-                return true;
-        }
-        return false;
-    }
-
-    // NUS UUID as written in advertising data (little-endian), and in the big-endian order iOS
-    // reports it in after Plugin.BLE rebuilds the records from CBUUIDs.
-    private static readonly byte[] NusLittleEndian =
-        Convert.FromHexString("9ECADC240EE5A9E093F3A3B50100406E");
-    private static readonly byte[] NusBigEndian =
-        Convert.FromHexString("6E400001B5A3F393E0A9E50E24DCCA9E");
-
-    /// <summary>True if a list of 128-bit service UUIDs contains the Nordic UART service.</summary>
-    private static bool ListsNus(byte[]? data)
-    {
-        if (data is null) return false;
-        for (var i = 0; i + 16 <= data.Length; i += 16)
-        {
-            var uuid = data.AsSpan(i, 16);
-            if (uuid.SequenceEqual(NusLittleEndian) || uuid.SequenceEqual(NusBigEndian))
-                return true;
-        }
-        return false;
-    }
+    private static bool IsChameleon(IDevice d) =>
+        d.Name?.StartsWith("Chameleon", StringComparison.OrdinalIgnoreCase) == true;
 }

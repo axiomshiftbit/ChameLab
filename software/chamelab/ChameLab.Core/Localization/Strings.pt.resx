@@ -45,6 +45,9 @@
   <data name="Battery_Low" xml:space="preserve">
     <value>Estado baixo</value>
   </data>
+  <data name="Ble_ConnectTimeout" xml:space="preserve">
+    <value>O Chameleon não respondeu via Bluetooth. Acorde-o e tente novamente.</value>
+  </data>
   <data name="Ble_LinkClosed" xml:space="preserve">
     <value>Conexão BLE encerrada.</value>
   </data>
